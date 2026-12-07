@@ -1,0 +1,25 @@
+# 兑换码共享池 · Netlify 部署配置
+# 无构建步骤：public/ 直接作静态发布，netlify/functions/ 是四个 API 端点的函数形态。
+# 数据只存 Upstash Redis，需在 Netlify 后台填 UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN。
+
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+  command = "echo 'no build step'"
+
+# 把前端 fetch 的 /api/... 原路径 rewrite 到对应函数（status 200 = 内部转发，地址栏/请求路径不变）。
+# :code 通过查询参数传给函数读取。顺序：带 /copy 的规则必须排在单码查询之前。
+[[redirects]]
+  from = "/api/codes"
+  to = "/.netlify/functions/codes"
+  status = 200
+
+[[redirects]]
+  from = "/api/codes/:code/copy"
+  to = "/.netlify/functions/code-copy?code=:code"
+  status = 200
+
+[[redirects]]
+  from = "/api/codes/:code"
+  to = "/.netlify/functions/code?code=:code"
+  status = 200

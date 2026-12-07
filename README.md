@@ -6,6 +6,7 @@
 
 - `server.js`：零依赖 Node 服务（只用 Node 自带模块和全局 `fetch`，Node 18+ 即可），同时提供页面和 API（本地/VPS/Render 用这个）。
 - `api/` + `vercel.json`：Vercel Serverless 形态，函数与 `server.js` 规则一致，数据只走 Upstash（Vercel 部署用这套）。
+- `netlify/functions/` + `netlify.toml`：Netlify Functions 形态，逻辑复用 `api/_lib.js`，`netlify.toml` 把 `/api/...` 原路径 rewrite 到对应函数，前端零改动，数据同样只走 Upstash（Netlify 部署用这套）。
 - `public/index.html`：全部前端（原生 HTML/CSS/JS，无构建步骤），两种形态共用。
 - 存储两种模式，自动切换：
   - **文件模式（默认）**：数据存 `data/codes.json`，运行时自动创建。记录只有三个字段：码、提交时间、复制次数。
@@ -22,9 +23,34 @@ node server.js
 
 改端口：`PORT=8080 node server.js`（不设任何 Upstash 环境变量就是文件模式，和之前行为一致）
 
-## 免费部署（当前主推）：Vercel + Upstash
+## 免费部署（当前主推）：Netlify + Upstash
 
-Vercel Hobby 免费计划不用绑卡。本包已带 Vercel 形态：`api/` 下是 Serverless 函数（与 `server.js` 规则一致），`public/index.html` 是静态前端，数据只存 Upstash（Vercel 无常驻进程、文件系统不持久，所以 Vercel 形态下 Upstash 是必需的，不是可选）。
+Netlify 免费计划不用绑卡，用 GitHub 账号即可注册，没有手机短信验证。本包已带 Netlify 形态：`netlify/functions/` 下是四个 API 端点的函数（逻辑复用 `api/_lib.js`，与 `server.js` 规则一致），`netlify.toml` 已声明静态目录与函数目录、并把 `/api/...` 原路径 rewrite 到对应函数，所以 `public/index.html` 零改动。数据只存 Upstash（Netlify 函数无状态、文件系统不持久，Upstash 是必需的）。
+
+### 第 1 步：建 Upstash 免费 Redis 数据库
+
+同下面 Render 章节的第 1 步，先拿到 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN` 两个值存好（Token 不要发给任何人、不要提交到 GitHub）。
+
+### 第 2 步：把代码放到 GitHub
+
+把本文件夹推到一个 GitHub 仓库（包含 `netlify/`、`netlify.toml`、`api/`、`public/`、`package.json` 等）。注意 `api/` 也要带上：Netlify 函数复用了 `api/_lib.js` 的存储与规则逻辑。
+
+### 第 3 步：在 Netlify 导入仓库并部署
+
+1. 打开 https://app.netlify.com ，点 **Sign up / Log in**，选 **GitHub** 用 GitHub 账号登录。
+2. 点 **Add new project → Import an existing project**，连接 GitHub 后选择上一步的仓库。
+3. 构建设置不用改：`netlify.toml` 已写明 publish 目录是 `public`、函数目录是 `netlify/functions`、无构建步骤，Netlify 会自动读取。
+4. 在部署向导的 **Environment variables** 里加两个变量（也可以部署后在 **Site settings → Environment variables** 里补，补完要重新 Deploy 一次）：
+   - `UPSTASH_REDIS_REST_URL`
+   - `UPSTASH_REDIS_REST_TOKEN`
+5. 点 **Deploy**，等部署完成，Netlify 会给一个 `https://随机名字.netlify.app` 地址（可在 Site settings → General 里改成你想要的名字），那就是网站地址。
+6. 上线后先自己提交一个测试码、再刷新列表确认能看到，即完成存储联调验证。若页面打开但接口报错，多半是环境变量没填或填错：接口会返回 500 并写明缺哪个变量，改好后重新 Deploy 一次。
+
+说明：Netlify 免费层函数按量计费额度对这个小站足够；数据全在 Upstash，函数无状态、重启不丢数据，也没有常驻实例休眠问题。
+
+## 免费部署（备选）：Vercel + Upstash
+
+Vercel Hobby 免费计划不用绑卡。注意：Vercel 新账号注册目前可能要求手机短信验证，国内 +86 号码可能收不到验证码；注册过不去就用上面的 Netlify 方案。本包已带 Vercel 形态：`api/` 下是 Serverless 函数（与 `server.js` 规则一致），`public/index.html` 是静态前端，数据只存 Upstash（Vercel 无常驻进程、文件系统不持久，所以 Vercel 形态下 Upstash 是必需的，不是可选）。
 
 ### 第 1 步：建 Upstash 免费 Redis 数据库
 
@@ -79,7 +105,8 @@ Render 免费 Web Service 的文件系统是临时的，服务重启/休眠唤�
 ### 其他部署方式
 
 - **云服务器 / VPS（数据能长期保留）**：上传整个文件夹后 `pm2 start server.js --name code-pool`，前面再套 Nginx + 域名 + HTTPS 即可。不设 Upstash 环境变量就是文件模式。
-- **Vercel**：已专门适配，见上面「免费部署（当前主推）：Vercel + Upstash」一节（用的是 `api/` 函数形态，不是常驻 `server.js`）。
+- **Netlify**：已专门适配，见上面「免费部署（当前主推）：Netlify + Upstash」一节。
+- **Vercel**：已专门适配，见上面「免费部署（备选）：Vercel + Upstash」一节（用的是 `api/` 函数形态，不是常驻 `server.js`）。
 
 ## 接口一览
 
