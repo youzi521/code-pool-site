@@ -4,8 +4,9 @@
 
 ## 技术构成
 
-- `server.js`：零依赖 Node 服务（只用 Node 自带模块和全局 `fetch`，Node 18+ 即可），同时提供页面和 API。
-- `public/index.html`：全部前端（原生 HTML/CSS/JS，无构建步骤）。
+- `server.js`：零依赖 Node 服务（只用 Node 自带模块和全局 `fetch`，Node 18+ 即可），同时提供页面和 API（本地/VPS/Render 用这个）。
+- `api/` + `vercel.json`：Vercel Serverless 形态，函数与 `server.js` 规则一致，数据只走 Upstash（Vercel 部署用这套）。
+- `public/index.html`：全部前端（原生 HTML/CSS/JS，无构建步骤），两种形态共用。
 - 存储两种模式，自动切换：
   - **文件模式（默认）**：数据存 `data/codes.json`，运行时自动创建。记录只有三个字段：码、提交时间、复制次数。
   - **Upstash 模式**：设置了 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN` 两个环境变量时，数据存 Upstash Redis（一个 key 存整个池的 JSON），走其 HTTPS REST 接口，不需要装任何包。云平台文件系统不持久时用这个模式，重启不丢数据。
@@ -21,7 +22,31 @@ node server.js
 
 改端口：`PORT=8080 node server.js`（不设任何 Upstash 环境变量就是文件模式，和之前行为一致）
 
-## 免费部署（推荐）：Render + Upstash
+## 免费部署（当前主推）：Vercel + Upstash
+
+Vercel Hobby 免费计划不用绑卡。本包已带 Vercel 形态：`api/` 下是 Serverless 函数（与 `server.js` 规则一致），`public/index.html` 是静态前端，数据只存 Upstash（Vercel 无常驻进程、文件系统不持久，所以 Vercel 形态下 Upstash 是必需的，不是可选）。
+
+### 第 1 步：建 Upstash 免费 Redis 数据库
+
+同下面 Render 章节的第 1 步，先拿到 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN` 两个值存好（Token 不要发给任何人、不要提交到 GitHub）。
+
+### 第 2 步：把代码放到 GitHub
+
+把本文件夹推到一个 GitHub 仓库（包含 `api/`、`public/`、`vercel.json`、`package.json` 等）。
+
+### 第 3 步：在 Vercel 导入仓库并部署
+
+1. 打开 https://vercel.com 注册/登录，点 **Add New → Project**，选择上一步的 GitHub 仓库点 **Import**。
+2. Framework Preset 保持 **Other** 即可，不用改构建设置（`vercel.json` 已声明函数运行时）。
+3. 在 **Environment Variables** 里加两个变量（值就是第 1 步的两个）：
+   - `UPSTASH_REDIS_REST_URL`
+   - `UPSTASH_REDIS_REST_TOKEN`
+4. 点 **Deploy**，等构建完成，Vercel 会给一个 `https://你的项目名.vercel.app` 地址，那就是网站地址。
+5. 上线后先自己提交一个测试码、再刷新列表确认能看到，即完成存储联调验证。若页面打开但接口报错，多半是环境变量没填或填错：接口会返回 500 并写明缺哪个变量，改好后在 Vercel 里重新 Deploy 一次。
+
+说明：Vercel 免费函数闲置不休眠，但每次请求是冷/热启动无状态函数，响应速度足够这个小站用；数据全在 Upstash，函数重启不丢数据。
+
+## 免费部署（备选）：Render + Upstash
 
 Render 免费 Web Service 的文件系统是临时的，服务重启/休眠唤醒后本地文件会清空，所以配合 Upstash 免费 Redis 存数据。两个都是免费层，够这个小站用。
 
@@ -54,7 +79,7 @@ Render 免费 Web Service 的文件系统是临时的，服务重启/休眠唤�
 ### 其他部署方式
 
 - **云服务器 / VPS（数据能长期保留）**：上传整个文件夹后 `pm2 start server.js --name code-pool`，前面再套 Nginx + 域名 + HTTPS 即可。不设 Upstash 环境变量就是文件模式。
-- **Vercel / Netlify（不推荐）**：无服务器平台没有常驻进程，本包的常驻 Node 服务跑不了，不要选。
+- **Vercel**：已专门适配，见上面「免费部署（当前主推）：Vercel + Upstash」一节（用的是 `api/` 函数形态，不是常驻 `server.js`）。
 
 ## 接口一览
 
