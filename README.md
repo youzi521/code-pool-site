@@ -1,0 +1,73 @@
+# 兑换码共享池（部署包）
+
+社区用户自愿分享 Muse 兑换码的单页网站：码公开展示、点击复制计数、提交分享、查询状态，每个码展示 24 小时后自动下架，列表每小时随机重排。
+
+## 技术构成
+
+- `server.js`：零依赖 Node 服务（只用 Node 自带模块和全局 `fetch`，Node 18+ 即可），同时提供页面和 API。
+- `public/index.html`：全部前端（原生 HTML/CSS/JS，无构建步骤）。
+- 存储两种模式，自动切换：
+  - **文件模式（默认）**：数据存 `data/codes.json`，运行时自动创建。记录只有三个字段：码、提交时间、复制次数。
+  - **Upstash 模式**：设置了 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN` 两个环境变量时，数据存 Upstash Redis（一个 key 存整个池的 JSON），走其 HTTPS REST 接口，不需要装任何包。云平台文件系统不持久时用这个模式，重启不丢数据。
+
+不需要装任何 npm 包。
+
+## 本地运行
+
+```bash
+node server.js
+# 打开 http://localhost:3000
+```
+
+改端口：`PORT=8080 node server.js`（不设任何 Upstash 环境变量就是文件模式，和之前行为一致）
+
+## 免费部署（推荐）：Render + Upstash
+
+Render 免费 Web Service 的文件系统是临时的，服务重启/休眠唤醒后本地文件会清空，所以配合 Upstash 免费 Redis 存数据。两个都是免费层，够这个小站用。
+
+### 第 1 步：建 Upstash 免费 Redis 数据库
+
+1. 打开 https://upstash.com 注册/登录，进 Console。
+2. 点 **Create Database**，名字随便（如 `code-pool`），类型选 Regional，区域选离访客近的，一路默认创建（免费计划）。
+3. 进数据库详情页，在 **REST API** 区域复制两样东西，先存好：
+   - `UPSTASH_REDIS_REST_URL`（形如 `https://xxxx.upstash.io`）
+   - `UPSTASH_REDIS_REST_TOKEN`（一长串字符）
+   - ⚠️ Token 等于数据库密码，不要发给任何人、不要写进代码或提交到 GitHub。
+
+### 第 2 步：把代码放到 GitHub
+
+把本文件夹（含 `server.js`、`public/`、`package.json`、`render.yaml`）推到一个 GitHub 仓库。注意别把任何带 Token 的文件传上去——Token 只在下一步填进 Render 后台。
+
+### 第 3 步：在 Render 新建 Web Service
+
+1. 打开 https://render.com 注册/登录，进 Dashboard。
+2. **New → Web Service**，连接上一步的 GitHub 仓库。
+   - 仓库里带了 `render.yaml`，Render 会自动识别（也可以走 Blueprint 一键创建），关键配置为：Runtime = Node、Build Command = `npm install`（无依赖，秒过）、Start Command = `node server.js`、Plan = Free。
+   - 端口不用管：Render 会注入 `PORT` 环境变量，代码已经读它。
+3. 在 **Environment** 里加两个环境变量（值就是第 1 步复制的两样）：
+   - `UPSTASH_REDIS_REST_URL`
+   - `UPSTASH_REDIS_REST_TOKEN`
+4. 点 **Create Web Service / Deploy**，等构建完成，Render 会给一个 `https://你的服务名.onrender.com` 地址，那就是网站地址。
+
+说明：Render 免费实例闲置约 15 分钟会休眠，下一个访客打开时要等几十秒唤醒，这是免费层的通病，不影响数据（数据在 Upstash 里）。Upstash 模式目前未用真实凭证实测过；上线后先自己提交一个码、隔几分钟再打开看还在不在，即可确认存储通了。
+
+### 其他部署方式
+
+- **云服务器 / VPS（数据能长期保留）**：上传整个文件夹后 `pm2 start server.js --name code-pool`，前面再套 Nginx + 域名 + HTTPS 即可。不设 Upstash 环境变量就是文件模式。
+- **Vercel / Netlify（不推荐）**：无服务器平台没有常驻进程，本包的常驻 Node 服务跑不了，不要选。
+
+## 接口一览
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/codes?page=1` | 码池列表：仅未过期，按小时洗牌，每页 60 个 |
+| POST | `/api/codes` `{ "code": "ABC123" }` | 提交分享：6 位字母数字校验、自动转大写、在池中去重 |
+| POST | `/api/codes/:code/copy` | 复制计数 +1 |
+| GET | `/api/codes/:code` | 查询单个码的状态、复制次数、下架时间 |
+
+## 规则说明
+
+- 每个码自提交起公开展示 24 小时，到期自动从列表消失，查询显示「已过期下架」。
+- 已过期的码可以被重新提交，重新计时 24 小时。
+- 列表顺序按当前小时做种子洗牌：同一小时内顺序稳定（翻页不乱），整点自动重排。
+- 本站为独立社区项目，与 Muse 官方无关；兑换码有效性以官方页面为准（页脚已带此声明）。

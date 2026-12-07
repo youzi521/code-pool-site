@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>兑换码共享池 · Muse 兑换码</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --panel2: #16213a; --line: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #2dd4bf; --accent-dark: #0d9488;
+  }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  a { color: inherit; text-decoration: none; }
+
+  nav { position: sticky; top: 0; z-index: 10; background: rgba(15,23,42,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+  .nav-in { max-width: 1080px; margin: 0 auto; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; }
+  .logo { font-weight: 700; font-size: 17px; letter-spacing: .5px; }
+  .logo span { color: var(--accent); }
+  .nav-links a { margin-left: 22px; font-size: 14px; color: var(--muted); }
+  .nav-links a:hover { color: var(--accent); }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px 60px; }
+
+  header.hero { padding: 52px 0 30px; }
+  .kicker { color: var(--accent); font-size: 13px; letter-spacing: 3px; margin-bottom: 12px; }
+  h1 { font-size: 40px; line-height: 1.2; font-weight: 800; }
+  h1 .num { color: var(--accent); }
+  .sub { color: var(--muted); margin-top: 12px; font-size: 16px; }
+  .fine { color: var(--muted); margin-top: 6px; font-size: 13px; }
+  .cta { margin-top: 22px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 11px 22px; border-radius: 8px; font-size: 15px; cursor: pointer; border: 1px solid var(--accent); }
+  .btn-solid { background: var(--accent); color: #04241f; font-weight: 700; }
+  .btn-solid:hover { background: var(--accent-dark); color: #ecfdf5; }
+  .btn-ghost { background: transparent; color: var(--accent); }
+  .btn-ghost:hover { background: rgba(45,212,191,.08); }
+
+  .stats { display: flex; gap: 0; margin-top: 34px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .stat { flex: 1; padding: 14px 18px; background: var(--panel2); }
+  .stat + .stat { border-left: 1px solid var(--line); }
+  .stat b { display: block; font-size: 20px; color: var(--accent); }
+  .stat small { color: var(--muted); font-size: 12px; }
+
+  section { margin-top: 46px; }
+  h2 { font-size: 21px; margin-bottom: 8px; }
+  .hint { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 14px 12px 12px; cursor: pointer; position: relative; transition: border-color .15s, transform .15s; }
+  .card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .card .no { position: absolute; top: 8px; right: 10px; font-size: 11px; color: var(--muted); }
+  .card .code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 19px; font-weight: 700; letter-spacing: 1px; text-align: center; margin: 6px 0 10px; }
+  .tag { display: inline-block; font-size: 11px; color: var(--accent); background: rgba(45,212,191,.1); border: 1px solid rgba(45,212,191,.35); padding: 2px 8px; border-radius: 999px; }
+  .tag.done { color: #04241f; background: var(--accent); font-weight: 700; }
+  .empty { color: var(--muted); border: 1px dashed var(--line); border-radius: 8px; padding: 28px; text-align: center; }
+
+  .pager { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 20px; color: var(--muted); font-size: 14px; }
+  .pager button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 16px; cursor: pointer; }
+  .pager button:disabled { opacity: .4; cursor: default; }
+  .pager button:not(:disabled):hover { border-color: var(--accent); color: var(--accent); }
+
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .panels { grid-template-columns: 1fr; } h1 { font-size: 31px; } }
+  .panel { border: 1px solid var(--line); border-radius: 10px; padding: 22px; background: var(--panel2); }
+  .panel h2 { margin-bottom: 6px; }
+  .panel .hint { margin-bottom: 14px; }
+  .row { display: flex; gap: 10px; }
+  input[type="text"] { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 11px 14px; font-size: 15px; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px; text-transform: uppercase; }
+  input[type="text"]:focus { outline: none; border-color: var(--accent); }
+  .panel button { background: var(--accent); color: #04241f; font-weight: 700; border: none; border-radius: 8px; padding: 11px 20px; cursor: pointer; font-size: 15px; white-space: nowrap; }
+  .panel button:hover { background: var(--accent-dark); color: #ecfdf5; }
+  .result { margin-top: 12px; font-size: 14px; min-height: 20px; }
+  .result.ok { color: var(--accent); }
+  .result.err { color: #f87171; }
+  .result.info { color: var(--muted); }
+
+  footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 22px 0 8px; color: var(--muted); font-size: 13px; line-height: 1.9; }
+</style>
+</head>
+<body>
+<nav>
+  <div class="nav-in">
+    <div class="logo">兑换码<span>共享池</span></div>
+    <div class="nav-links">
+      <a href="#codes">兑换码</a><a href="#query">查询</a><a href="#share">分享</a>
+    </div>
+  </div>
+</nav>
+
+<div class="wrap">
+  <header class="hero">
+    <div class="kicker">MUSE 兑换码</div>
+    <h1>免费拿 <span class="num">310 亿</span> Token</h1>
+    <p class="sub">社区用户分享的 Muse 兑换码，复制即可使用。</p>
+    <p class="fine">无需注册，无需登录。兑换码仅在池中公开展示 24 小时。</p>
+    <div class="cta">
+      <a class="btn btn-solid" href="#codes">获取兑换码</a>
+      <a class="btn btn-ghost" href="#share">分享我的兑换码</a>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="statTotal">–</b><small>当前在池</small></div>
+      <div class="stat"><b>24 小时</b><small>每个码展示时长</small></div>
+      <div class="stat"><b>每小时</b><small>列表随机重排</small></div>
+    </div>
+  </header>
+
+  <section id="codes">
+    <h2>当前兑换码</h2>
+    <p class="hint">兑换码每小时随机重排，所有码公平曝光。点一下兑换码即可复制。</p>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="emptyBox" style="display:none">池里暂时没有码，来分享第一个吧。</div>
+    <div class="pager" id="pager" style="display:none">
+      <button id="prevBtn">上一页</button>
+      <span id="pageInfo"></span>
+      <button id="nextBtn">下一页</button>
+    </div>
+  </section>
+
+  <section class="panels">
+    <div class="panel" id="query">
+      <h2>查询我的兑换码</h2>
+      <p class="hint">输入你提交的兑换码，查看当前状态和复制次数。</p>
+      <div class="row">
+        <input type="text" id="queryInput" maxlength="6" placeholder="请输入你的 Muse 兑换码">
+        <button id="queryBtn">查询</button>
+      </div>
+      <div class="result info" id="queryResult"></div>
+    </div>
+
+    <div class="panel" id="share">
+      <h2>分享我的兑换码</h2>
+      <p class="hint">把你的 Muse 兑换码分享给其他用户。</p>
+      <div class="row">
+        <input type="text" id="shareInput" maxlength="6" placeholder="输入要分享的兑换码">
+        <button id="shareBtn">提交兑换码</button>
+      </div>
+      <div class="result info" id="shareResult"></div>
+    </div>
+  </section>
+
+  <footer>
+    免费获取社区分享的 Muse 兑换码。<br>
+    本站为独立社区项目，与 Muse 官方没有任何隶属、代理或合作关系。<br>
+    兑换码实际有效性以 Muse 官方页面结果为准。<br>
+    © 2026 兑换码共享池
+  </footer>
+</div>
+
+<script>
+  let curPage = 1;
+
+  async function loadCodes(page) {
+    const r = await fetch('/api/codes?page=' + page);
+    const d = await r.json();
+    curPage = d.page;
+    document.getElementById('statTotal').textContent = d.total;
+    const grid = document.getElementById('grid');
+    grid.innerHTML = '';
+    document.getElementById('emptyBox').style.display = d.total === 0 ? 'block' : 'none';
+    d.items.forEach((item, i) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = '<div class="no">#' + ((d.page - 1) * d.pageSize + i + 1) + '</div>' +
+        '<div class="code">' + item.code + '</div>' +
+        '<span class="tag" data-tag>被复制 ' + item.copies + ' 次</span>';
+      card.onclick = async () => {
+        try { await navigator.clipboard.writeText(item.code); } catch (e) {}
+        const res = await fetch('/api/codes/' + item.code + '/copy', { method: 'POST' });
+        const j = await res.json();
+        const tag = card.querySelector('[data-tag]');
+        if (j.ok) tag.textContent = '已复制 · 共 ' + j.copies + ' 次';
+        tag.classList.add('done');
+        setTimeout(() => tag.classList.remove('done'), 1500);
+      };
+      grid.appendChild(card);
+    });
+    const pager = document.getElementById('pager');
+    pager.style.display = d.total > 0 ? 'flex' : 'none';
+    document.getElementById('pageInfo').textContent = '第 ' + d.page + ' / ' + d.pages + ' 页';
+    document.getElementById('prevBtn').disabled = d.page <= 1;
+    document.getElementById('nextBtn').disabled = d.page >= d.pages;
+  }
+  document.getElementById('prevBtn').onclick = () => loadCodes(curPage - 1);
+  document.getElementById('nextBtn').onclick = () => loadCodes(curPage + 1);
+  loadCodes(1);
+
+  document.getElementById('queryBtn').onclick = async () => {
+    const v = document.getElementById('queryInput').value.trim().toUpperCase();
+    const box = document.getElementById('queryResult');
+    if (!/^[A-Z0-9]{6}$/.test(v)) { box.className = 'result err'; box.textContent = '格式不对：兑换码是 6 位字母或数字。'; return; }
+    const r = await fetch('/api/codes/' + v);
+    const d = await r.json();
+    if (!d.found) { box.className = 'result info'; box.textContent = v + '：未找到，没有提交记录。'; return; }
+    box.className = 'result ' + (d.status === '在池中展示' ? 'ok' : 'info');
+    box.textContent = v + '：' + d.status + '，被复制 ' + d.copies + ' 次，下架时间 ' + new Date(d.expiresAt).toLocaleString('zh-CN');
+  };
+
+  document.getElementById('shareBtn').onclick = async () => {
+    const v = document.getElementById('shareInput').value.trim().toUpperCase();
+    const box = document.getElementById('shareResult');
+    if (!/^[A-Z0-9]{6}$/.test(v)) { box.className = 'result err'; box.textContent = '格式不对：兑换码是 6 位字母或数字。'; return; }
+    const r = await fetch('/api/codes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: v }) });
+    const d = await r.json();
+    if (d.ok) {
+      box.className = 'result ok';
+      box.textContent = '提交成功，' + d.code + ' 已进池展示，24 小时后下架。';
+      document.getElementById('shareInput').value = '';
+      loadCodes(1);
+    } else {
+      box.className = 'result err';
+      box.textContent = d.error || '提交失败，请再试一次。';
+    }
+  };
+</script>
+</body>
+</html>
