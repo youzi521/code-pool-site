@@ -1,11 +1,12 @@
 // 兑换码共享池 · Netlify Function
 // GET /api/codes/:code → 查询单个码的状态、复制次数、下架时间
-// netlify.toml 的 redirect 把 :code 以 ?code= 形式传进来。
-const { DAY_MS, loadCodes, isActive, json, wrap } = require('./_shared');
+// 码从 event.path 解析（见 _shared.extractCode）：redirect 的 :code 占位符不会替换进
+// 目标 URL 的查询字符串，故不再依赖 ?code= 传参，仅保留为兜底。
+const { DAY_MS, loadCodes, isActive, json, wrap, extractCode } = require('./_shared');
 
 exports.handler = wrap(['GET'], async (event) => {
   const now = Date.now();
-  const code = String((event.queryStringParameters && event.queryStringParameters.code) || '').toUpperCase();
+  const code = extractCode(event);
   const rec = (await loadCodes()).find((r) => r.code === code);
   if (!rec) return json(200, { found: false, status: '未找到', code });
   const active = isActive(rec, now);
