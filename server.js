@@ -54,6 +54,69 @@ async function loadCodes() {
   }
 }
 
+// ---------- 浏览量统计（只有站长能看，见 /api/stats） ----------
+// Upstash 模式存 key code-pool:views；文件模式存 data/views.json。
+// 结构 { total: 数字, days: { "YYYY-MM-DD": 数字 } }，日期按 Asia/Shanghai 计算，days 只留最近 30 天。
+const VIEWS_KEY = 'code-pool:views';
+const VIEWS_FILE = path.join(__dirname, 'data', 'views.json');
+
+function shanghaiDateString(offsetDays = 0) {
+  const d = new Date(Date.now() - offsetDays * DAY_MS);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(d);
+}
+
+async function loadViews() {
+  let raw = null;
+  if (USE_UPSTASH) {
+    try { raw = await upstashCommand(['GET', VIEWS_KEY]); } catch (err) {
+      console.error('从 Upstash 读取浏览量失败，本次按空统计处理：', err.message);
+      return { total: 0, days: {} };
+    }
+  } else {
+    try { raw = fs.readFileSync(VIEWS_FILE, 'utf8'); } catch { return { total: 0, days: {} }; }
+  }
+  if (!raw) return { total: 0, days: {} };
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.total === 'number' && parsed.days && typeof parsed.days === 'object') return parsed;
+  } catch { /* 落到默认空统计 */ }
+  return { total: 0, days: {} };
+}
+
+async function saveViews(views) {
+  if (USE_UPSTASH) {
+    try { await upstashCommand(['SET', VIEWS_KEY, JSON.stringify(views)]); } catch (err) {
+      console.error('写入 Upstash 浏览量失败：', err.message);
+    }
+    return;
+  }
+  fs.mkdirSync(path.dirname(VIEWS_FILE), { recursive: true });
+  fs.writeFileSync(VIEWS_FILE, JSON.stringify(views, null, 2));
+}
+
+async function recordView() {
+  const views = await loadViews();
+  const today = shanghaiDateString(0);
+  views.total += 1;
+  views.days[today] = (views.days[today] || 0) + 1;
+  const keep = new Set();
+  for (let i = 0; i < 30; i++) keep.add(shanghaiDateString(i));
+  for (const k of Object.keys(views.days)) if (!keep.has(k)) delete views.days[k];
+  await saveViews(views);
+  return views;
+}
+
+function buildStats(views, poolCount) {
+  const last7 = [];
+  for (let i = 6; i >= 0; i--) {
+    const date = shanghaiDateString(i);
+    last7.push({ date, count: views.days[date] || 0 });
+  }
+  return { total: views.total, today: views.days[shanghaiDateString(0)] || 0, last7, poolCount };
+}
+
 async function saveCodes(codes) {
   if (USE_UPSTASH) {
     try {
@@ -168,6 +231,26 @@ const server = http.createServer(async (req, res) => {
       copies: rec.copies,
       expiresAt: rec.createdAt + DAY_MS,
     });
+  }
+
+  // 记一次首页浏览（只回 ok，不返回任何统计数字）
+  if (req.method === 'POST' && url.pathname === '/api/view') {
+    await recordView();
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // 站长浏览量统计（口令 = 环境变量 ADMIN_KEY）
+  if (req.method === 'GET' && url.pathname === '/api/stats') {
+    const adminKey = process.env.ADMIN_KEY || '';
+    if (!adminKey) {
+      return sendJson(res, 500, { ok: false, error: '站长口令未配置：请设置环境变量 ADMIN_KEY 后重启服务。' });
+    }
+    if ((url.searchParams.get('key') || '') !== adminKey) {
+      return sendJson(res, 403, { ok: false, error: '口令不对。' });
+    }
+    const views = await loadViews();
+    const poolCount = (await loadCodes()).filter((r) => isActive(r, now)).length;
+    return sendJson(res, 200, buildStats(views, poolCount));
   }
 
   // 静态文件

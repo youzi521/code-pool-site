@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>站长统计 · 兑换码共享池</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --panel2: #16213a; --line: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #2dd4bf; --accent-dark: #0d9488;
+  }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 40px 20px 60px; }
+  h1 { font-size: 24px; font-weight: 800; margin-bottom: 6px; }
+  h1 span { color: var(--accent); }
+  .hint { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .panel { border: 1px solid var(--line); border-radius: 10px; padding: 22px; background: var(--panel2); }
+  .row { display: flex; gap: 10px; }
+  input[type="password"] { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 11px 14px; font-size: 15px; }
+  input[type="password"]:focus { outline: none; border-color: var(--accent); }
+  button { background: var(--accent); color: #04241f; font-weight: 700; border: none; border-radius: 8px; padding: 11px 20px; cursor: pointer; font-size: 15px; white-space: nowrap; }
+  button:hover { background: var(--accent-dark); color: #ecfdf5; }
+  .result { margin-top: 12px; font-size: 14px; min-height: 20px; }
+  .result.err { color: #f87171; }
+  .result.info { color: var(--muted); }
+  .cards { display: flex; gap: 0; margin-top: 22px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .card { flex: 1; padding: 14px 18px; background: var(--panel); }
+  .card + .card { border-left: 1px solid var(--line); }
+  .card b { display: block; font-size: 22px; color: var(--accent); }
+  .card small { color: var(--muted); font-size: 12px; }
+  h2 { font-size: 16px; margin: 26px 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  td.n, th.n { text-align: right; }
+  #statsBox { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>站长<span>统计</span></h1>
+  <p class="hint">只有知道口令的人能看。口令会保存在本机浏览器里，下次不用再输。</p>
+
+  <div class="panel">
+    <div class="row">
+      <input type="password" id="keyInput" placeholder="输入站长口令">
+      <button id="goBtn">查看</button>
+    </div>
+    <div class="result info" id="msg"></div>
+  </div>
+
+  <div id="statsBox">
+    <div class="cards">
+      <div class="card"><b id="sTotal">–</b><small>总浏览量</small></div>
+      <div class="card"><b id="sToday">–</b><small>今日浏览</small></div>
+      <div class="card"><b id="sPool">–</b><small>当前池中码数</small></div>
+    </div>
+    <h2>最近 7 天</h2>
+    <table>
+      <thead><tr><th>日期</th><th class="n">浏览量</th></tr></thead>
+      <tbody id="daysBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  var KEY_STORE = 'code-pool-admin-key';
+  var input = document.getElementById('keyInput');
+  var msg = document.getElementById('msg');
+
+  async function loadStats(key) {
+    msg.className = 'result info';
+    msg.textContent = '加载中…';
+    var r, d;
+    try {
+      r = await fetch('/api/stats?key=' + encodeURIComponent(key));
+      d = await r.json();
+    } catch (e) {
+      msg.className = 'result err';
+      msg.textContent = '请求失败，请检查网络后重试。';
+      return;
+    }
+    if (!r.ok) {
+      msg.className = 'result err';
+      msg.textContent = d.error || ('请求失败（' + r.status + '）');
+      document.getElementById('statsBox').style.display = 'none';
+      if (r.status === 403) localStorage.removeItem(KEY_STORE);
+      return;
+    }
+    localStorage.setItem(KEY_STORE, key);
+    msg.textContent = '';
+    document.getElementById('sTotal').textContent = d.total;
+    document.getElementById('sToday').textContent = d.today;
+    document.getElementById('sPool').textContent = d.poolCount;
+    var tb = document.getElementById('daysBody');
+    tb.innerHTML = '';
+    d.last7.forEach(function (row) {
+      var tr = document.createElement('tr');
+      var td1 = document.createElement('td'); td1.textContent = row.date;
+      var td2 = document.createElement('td'); td2.className = 'n'; td2.textContent = row.count;
+      tr.appendChild(td1); tr.appendChild(td2);
+      tb.appendChild(tr);
+    });
+    document.getElementById('statsBox').style.display = 'block';
+  }
+
+  document.getElementById('goBtn').onclick = function () {
+    var key = input.value.trim();
+    if (!key) { msg.className = 'result err'; msg.textContent = '先输入口令。'; return; }
+    loadStats(key);
+  };
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') document.getElementById('goBtn').click(); });
+
+  var saved = localStorage.getItem(KEY_STORE);
+  if (saved) { input.value = saved; loadStats(saved); }
+</script>
+</body>
+</html>

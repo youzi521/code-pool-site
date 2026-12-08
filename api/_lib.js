@@ -4,6 +4,7 @@
 const DAY_MS = 24 * 3600 * 1000;
 const PAGE_SIZE = 60;
 const UPSTASH_KEY = 'code-pool:codes';
+const VIEWS_KEY = 'code-pool:views';
 
 const UPSTASH_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/+$/, '');
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
@@ -39,6 +40,53 @@ async function loadCodes() {
 
 async function saveCodes(codes) {
   await upstashCommand(['SET', UPSTASH_KEY, JSON.stringify(codes)]);
+}
+
+// ---------- 浏览量统计（只有站长能看，见 api/stats.js） ----------
+// 数据存 Upstash key code-pool:views，结构 { total: 数字, days: { "YYYY-MM-DD": 数字 } }，
+// 日期按 Asia/Shanghai 计算。days 只保留最近 30 天，避免无限膨胀。
+function shanghaiDateString(offsetDays = 0) {
+  const d = new Date(Date.now() - offsetDays * DAY_MS);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(d);
+}
+
+async function loadViews() {
+  const raw = await upstashCommand(['GET', VIEWS_KEY]);
+  if (!raw) return { total: 0, days: {} };
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.total === 'number' && parsed.days && typeof parsed.days === 'object') return parsed;
+  } catch { /* 落到默认空统计 */ }
+  return { total: 0, days: {} };
+}
+
+async function saveViews(views) {
+  await upstashCommand(['SET', VIEWS_KEY, JSON.stringify(views)]);
+}
+
+// 记一次浏览：total +1，当天 +1
+async function recordView() {
+  const views = await loadViews();
+  const today = shanghaiDateString(0);
+  views.total += 1;
+  views.days[today] = (views.days[today] || 0) + 1;
+  const keep = new Set();
+  for (let i = 0; i < 30; i++) keep.add(shanghaiDateString(i));
+  for (const k of Object.keys(views.days)) if (!keep.has(k)) delete views.days[k];
+  await saveViews(views);
+  return views;
+}
+
+// 组装站长统计返回体：总浏览、今日、最近 7 天、当前池中码数
+function buildStats(views, poolCount) {
+  const last7 = [];
+  for (let i = 6; i >= 0; i--) {
+    const date = shanghaiDateString(i);
+    last7.push({ date, count: views.days[date] || 0 });
+  }
+  return { total: views.total, today: views.days[shanghaiDateString(0)] || 0, last7, poolCount };
 }
 
 // 按“当前小时”做种子的确定性洗牌：同一小时内顺序稳定，整点自动重排
@@ -108,6 +156,9 @@ module.exports = {
   PAGE_SIZE,
   loadCodes,
   saveCodes,
+  loadViews,
+  recordView,
+  buildStats,
   hourlyShuffle,
   isActive,
   readJsonBody,

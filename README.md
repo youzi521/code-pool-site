@@ -43,6 +43,7 @@ Netlify 免费计划不用绑卡，用 GitHub 账号即可注册，没有手机�
 4. 在部署向导的 **Environment variables** 里加两个变量（也可以部署后在 **Site settings → Environment variables** 里补，补完要重新 Deploy 一次）：
    - `UPSTASH_REDIS_REST_URL`
    - `UPSTASH_REDIS_REST_TOKEN`
+   - `ADMIN_KEY`（可选但推荐：站长浏览量统计的查看口令，见下面「浏览量统计」一节；不设则统计页用不了）
 5. 点 **Deploy**，等部署完成，Netlify 会给一个 `https://随机名字.netlify.app` 地址（可在 Site settings → General 里改成你想要的名字），那就是网站地址。
 6. 上线后先自己提交一个测试码、再刷新列表确认能看到，即完成存储联调验证。若页面打开但接口报错，多半是环境变量没填或填错：接口会返回 500 并写明缺哪个变量，改好后重新 Deploy 一次。
 
@@ -116,6 +117,19 @@ Render 免费 Web Service 的文件系统是临时的，服务重启/休眠唤�
 | POST | `/api/codes` `{ "code": "ABC123" }` | 提交分享：6 位字母数字校验、自动转大写、在池中去重 |
 | POST | `/api/codes/:code/copy` | 复制计数 +1 |
 | GET | `/api/codes/:code` | 查询单个码的状态、复制次数、下架时间 |
+| POST | `/api/view` | 记一次首页浏览（首页加载时静默调用，只回 `{ ok: true }`，不返回任何数字） |
+| GET | `/api/stats?key=口令` | 站长浏览量统计（口令保护，见下节） |
+
+## 浏览量统计（只有站长能看）
+
+- 首页每次打开会静默调用一次 `POST /api/view`：总浏览量 +1、当天浏览 +1，页面上不显示任何数字，访客无感。
+- 数据存 Upstash 的 `code-pool:views` 这个 key（`server.js` 文件模式下存 `data/views.json`），结构为 `{ total, days: { "YYYY-MM-DD": 次数 } }`，日期按 Asia/Shanghai 计算，只保留最近 30 天。
+- 查看页：部署后打开 `https://你的站点/stats.html`，输入站长口令即可看总浏览量、今日浏览、最近 7 天明细和当前池中码数。口令会存在本机浏览器 localStorage 里，下次免输。首页没有任何指向这个页面的链接，只有知道地址的人能找到。
+- **必须先设置口令，否则统计接口不可用**：口令通过环境变量 `ADMIN_KEY` 配置（值由站长本人定，不要写进代码或提交到 GitHub）：
+  - **Netlify**：Site settings → Environment variables → Add a variable，变量名 `ADMIN_KEY`，值填站长口令，保存后重新 Deploy 一次生效。
+  - **Vercel**：项目 Settings → Environment Variables 里同样加 `ADMIN_KEY`，重新 Deploy 生效。
+  - **server.js（本地/Render）**：启动时带上 `ADMIN_KEY=口令 node server.js`；Render 在 Environment 里加同名变量。
+- 没设置 `ADMIN_KEY` 时，`GET /api/stats` 返回 500 并提示「站长口令未配置」；口令传错返回 403。
 
 ## 规则说明
 

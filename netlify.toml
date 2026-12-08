@@ -25,3 +25,14 @@
   from = "/api/codes/:code"
   to = "/.netlify/functions/code?code=:code"
   status = 200
+
+# 浏览量：POST /api/view 静默计数；GET /api/stats?key=口令 站长查看（?key= 会透传到函数）
+[[redirects]]
+  from = "/api/view"
+  to = "/.netlify/functions/view"
+  status = 200
+
+[[redirects]]
+  from = "/api/stats"
+  to = "/.netlify/functions/stats"
+  status = 200
